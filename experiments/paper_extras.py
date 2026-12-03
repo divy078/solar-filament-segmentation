@@ -4,7 +4,8 @@
   Part 2  error types of the final ensemble (same classification as diag_errors.py)
   Part 3  multi-day leakage check: PQ of validation images far in time (>= 7 days) from every training image
   Part 4  pixel Dice: model vs annotators, and annotator vs annotator
-  Part 5  qualitative figure  -> C:\\solar\\results\\fig_qualitative.png
+  Part 5  qualitative figure  -> C:\\solar\\results\\fig_qualitative_jaa.png (panel letters in a Helvetica-type font,
+          at least 8 pt when the 2424-pixel image is printed 17.5 cm wide)
 Run:  python C:\\solar\\src\\paper_extras.py      then send Claude everything it prints (and the png)."""
 import time, re
 from collections import Counter
@@ -217,17 +218,35 @@ else:
     yc, xc = window(mr, sc)
     pa = panel(0, 0, 2048, lw=2)
     k = 800 / 2048
+    boxes = []
     for (y0, x0, s), lab in (((yb, xb, sb), "b"), ((yc, xc, sc), "c")):
         cv2.rectangle(pa, (int(x0 * k), int(y0 * k)), (int((x0 + s) * k), int((y0 + s) * k)), (255, 255, 255), 2)
-        cv2.putText(pa, lab, (int(x0 * k) + 4, int(y0 * k) + 22), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2, cv2.LINE_AA)
+        boxes.append((int(x0 * k), int(y0 * k), lab))
     pb, pc = panel(yb, xb, sb, lw=3), panel(yc, xc, sc, lw=3)
-    for v, lab in ((pa, "(a)"), (pb, "(b)"), (pc, "(c)")):
-        cv2.rectangle(v, (0, 0), (62, 36), (0, 0, 0), -1)
-        cv2.putText(v, lab, (8, 26), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2, cv2.LINE_AA)
     gapc = np.full((800, 12, 3), 255, np.uint8)
     out = np.hstack([pa, gapc, pb, gapc, pc])
+    # Letters in a Helvetica-type font (Arial on Windows). Printed 17.5 cm wide, 2424 px = 4.9 px per point,
+    # so a 46-px font is about 9.4 pt (the journal asks for at least 8 pt).
+    from PIL import Image, ImageDraw, ImageFont
+    from matplotlib import font_manager
+    fpath = font_manager.findfont(font_manager.FontProperties(family=["Helvetica", "Arial", "Liberation Sans", "DejaVu Sans"]))
+    font = ImageFont.truetype(fpath, 46)
+    im = Image.fromarray(out[..., ::-1].copy())
+    dr_ = ImageDraw.Draw(im)
+
+    def tag(x, y, text):
+        l, t, r, b = dr_.textbbox((0, 0), text, font=font)
+        dr_.rectangle([x, y, x + (r - l) + 16, y + (b - t) + 14], fill=(0, 0, 0))
+        dr_.text((x + 8 - l, y + 7 - t), text, font=font, fill=(255, 255, 255))
+
+    for off, lab in ((0, "(a)"), (812, "(b)"), (1624, "(c)")):
+        tag(off, 0, lab)
+    for x, y, lab in boxes:
+        tag(x + 2, y + 2, lab)
+    out = np.asarray(im)[..., ::-1]
     C.RESULTS.mkdir(parents=True, exist_ok=True)
-    cv2.imwrite(str(C.RESULTS / "fig_qualitative.png"), out)
+    cv2.imwrite(str(C.RESULTS / "fig_qualitative_jaa.png"), out)
+    print(f"  panel letters drawn with {fpath}")
     print(f"  figure size {out.shape[1]} x {out.shape[0]} px (journal minimum for full width: 2244 px)")
     print("\n=== Part 5: qualitative figure ===")
     print(f"  image {path.name} (station {il['instrument'].iloc[i]}, fold {fold[i]}), {len(GT[i])} annotators, "
@@ -235,5 +254,5 @@ else:
     print(f"  (b) window {sb} px around a filament of area {small_area(dr):.0f} px; IoU with annotator 2's best match "
           f"{best_iou(dr, GT[i][1]):.2f}, with the model's best match {best_iou(dr, preds[i]):.2f}")
     print(f"  (c) window {sc} px around a small filament of area {small_area(mr):.0f} px; model's best IoU {best_iou(mr, preds[i]):.2f}")
-    print(f"  colours: annotators green / yellow / magenta, model red | saved {C.RESULTS / 'fig_qualitative.png'}")
+    print(f"  colours: annotators green / yellow / magenta, model red | saved {C.RESULTS / 'fig_qualitative_jaa.png'}")
 print(f"\ntotal time {el()}")
